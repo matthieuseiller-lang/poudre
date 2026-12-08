@@ -25,9 +25,10 @@ Dans le dossier : `npx vercel --prod`.
 ## Ce que fait l'app
 
 - **Mes stations** : neige prévue sur 7 jours, neige tombée sur 7 jours, neige au sol, limite pluie-neige, et une alerte quand ça vaut le coup (poudreuse à venir, grand beau après une chute). Tri par neige prévue, tombée ou au sol.
+- **Mes sorties** : planifie tes dates et ta station. Chaque sortie affiche la neige fraîche attendue d'ici ton arrivée, la météo jour par jour du séjour (neige, températures, rafales, limite pluie-neige), un verdict (poudreuse, grand beau, pluie, vent) et la fiabilité selon l'échéance. Au-delà de 15 jours, l'app indique la date à partir de laquelle les prévisions seront disponibles. Les jours de sortie sont aussi signalés dans la fiche de la station.
 - **Fiche station** : graphique jour par jour (7 jours passés, 14 jours de prévision), les 72 prochaines heures avec la limite pluie-neige face aux altitudes de la station, et un tableau détaillé (neige aux trois altitudes, températures, rafales, soleil).
 - **Ajout de stations** : 32 stations prêtes à l'emploi (Alpes, Pyrénées, Suisse, Italie, Scandinavie) ou n'importe quel lieu via la recherche. Altitudes modifiables dans la fiche de chaque station.
-- Les choix (stations, altitude, tri) et les dernières prévisions restent enregistrés sur l'appareil.
+- Les choix (stations, sorties, altitude, tri) et les dernières prévisions restent enregistrés sur l'appareil.
 
 ## Données et calcul
 
