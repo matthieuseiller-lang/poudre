@@ -596,6 +596,7 @@ function ensFor(P,a){
   return{byDate,span,M,time:E.time};
 }
 const TREND=7;
+const cov=(d,E)=>d.rel<=TREND||!E||((E.byDate.get(d.date)||{}).mid!=null);
 const est=(d,a,E)=>{if(d.rel>TREND&&E){const g=E.byDate.get(d.date);if(g&&g.mid!=null)return g.mid}return d.alt[a].snow};
 const fr=g=>g&&g.hi!=null?`${Math.round(g.lo)} à ${Math.round(g.hi)} cm`:'';
 
@@ -736,7 +737,7 @@ function detail(s){
   const head=`<a class="back" href="#"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>Toutes les stations</a><div class="dh"><h2>${esc(s.name)}</h2><p>${esc(s.where||'')}${s.where?'. ':''}Village ${s.base} m, mi-station ${mid(s)} m, sommet ${s.top} m.${c?` Prévisions reçues ${new Date(c.at).toDateString()===new Date().toDateString()?'à ':'le '}${hm(c.at)}.`:''}</p>${chipsFor(s)}</div>`;
   if(!c){$('#main').innerHTML=head+`<div class="sec glass"><p class="sub">${busy?'Chargement des prévisions…':'Pas encore de prévisions pour cette station.'}</p></div>`+cfg(s);return}
   const P=proc(s,c.r),S=P.stats[a],z=P.A[a].z,tset=tripDates(s.id),E=ensFor(P,a),td=todayStr(),EA={base:ensFor(P,'base'),mid:ensFor(P,'mid'),top:ensFor(P,'top')};
-  const days=P.days.filter(d=>d.rel>=-7&&d.rel<=14),tab=P.days.filter(d=>d.rel>=0&&d.rel<=13);
+  const days=P.days.filter(d=>d.rel>=-7&&d.rel<=14&&cov(d,E)),tab=P.days.filter(d=>d.rel>=0&&d.rel<=13&&cov(d,E));
   const order=[a,...['top','mid','base'].filter(x=>x!==a)];
   const rg=E&&E.span(td,addDays(td,6));
   const sc=new Map(tab.map(d=>[d.date,score(P,d,a,E)]));
@@ -790,8 +791,8 @@ function tripInfo(t,a){
   const P=proc(s,c.r),A=P.A[a],H=P.H,last=P.days[P.days.length-1],E=ensFor(P,a);
   const today=(P.days.find(d=>d.today)||{}).date||todayStr();
   const by=new Map(P.days.map(d=>[d.date,d])),rows=[];
-  for(let d=t.start;d<=t.end;d=addDays(d,1))rows.push({date:d,rel:dDiff(d,today),d:by.get(d)});
-  const rel0=dDiff(t.start,today),cur=rows.filter(r=>r.d&&r.rel>=0);
+  for(let d=t.start;d<=t.end;d=addDays(d,1)){const dd=by.get(d);rows.push({date:d,rel:dDiff(d,today),d:dd&&cov(dd,E)?dd:undefined})}
+  const rel0=dDiff(t.start,today),cur=rows.filter(r=>r.d&&r.rel>=0),lastC=[...P.days].reverse().find(d=>cov(d,E))||last;
   let before=null;
   if(rel0>0){const i1=H.time.findIndex(x=>x.slice(0,10)>=t.start);if(i1>=0){before=0;for(let i=P.iNow;i<i1;i++){const dd=by.get(H.time[i].slice(0,10));if(!dd||dd.rel<=TREND||!E)before+=A.sn[i]||0}
     P.days.forEach(dd=>{if(dd.rel>TREND&&dd.date<t.start&&E)before+=est(dd,a,E)})}}
@@ -800,7 +801,7 @@ function tripInfo(t,a){
   return{s,P,rows,cur,rel0,before,last,
     rgBefore:E&&rel0>0?E.span(today,addDays(t.start,-1)):null,rgDuring:E?E.span(t.start>today?t.start:today,t.end):null,
     E,during:cur.reduce((v,r)=>v+est(r.d,a,E),0),rain:cur.reduce((v,r)=>v+r.d.alt[a].rain,0),
-    sl:lo<1e9?[lo,hi]:null,gust:g,sun:cur.length?sun/cur.length:0,avail:addDays(t.start,-last.rel)};
+    sl:lo<1e9?[lo,hi]:null,gust:g,sun:cur.length?sun/cur.length:0,avail:addDays(t.start,-lastC.rel),lastC};
 }
 function verdict(I,a){
   if(!I.cur.length)return{kind:'dry',text:`Prévisions disponibles à partir du ${dLong(I.avail)}`};
@@ -825,7 +826,7 @@ function tripCard(t){
     :showBefore?`<b>${Math.round(I.before)}</b><span>cm de fraîche ${AT[a]}<br>d'ici ton arrivée</span>`
     :`<b>${Math.round(I.during)}</b><span>cm attendus ${AT[a]}<br>d'ici la fin du séjour</span>`;
   const rg=!I.cur.length?null:showBefore?I.rgBefore:I.rgDuring;
-  const rows=I.rows.map(r=>{if(!r.d)return `<div class="trow na"><span>${dName(r.date)}</span><span class="nd">Prévision le ${dLong(addDays(r.date,-I.last.rel))}</span></div>`;
+  const rows=I.rows.map(r=>{if(!r.d)return `<div class="trow na"><span>${dName(r.date)}</span><span class="nd">Prévision le ${dLong(addDays(r.date,-I.lastC.rel))}</span></div>`;
     const Q=quality(I.P,r.d,a),Sc=score(I.P,r.d,a,I.E),sv=est(r.d,a,I.E);
     return `<div class="trow ${r.rel<0?'gone':''}"><span>${r.rel===0?"Auj.":dName(r.date)}<small class="q">${Q.t}</small></span><svg aria-hidden="true"><use href="#i-${sky(r.d,a)}"/></svg><span class="${sv>=10?'hi':''}">${cm(sv)}</span><span>${r.d.alt[a].tmin==null?'':Math.round(r.d.alt[a].tmin)} / ${deg(r.d.alt[a].tmax)}</span><span class="wi">${Sc.v}<small>/10</small></span></div>`}).join('');
   const first=I.cur[0],conf=I.rel0<0?'Séjour en cours':!first?'':first.rel<=3?'Prévision fiable':first.rel<=7?'Prévision assez fiable':'Tendance, à confirmer';
@@ -915,7 +916,7 @@ function drawDays(f,days,a,tset,E){
 }
 
 function drawCum(f,P,a,E,s){
-  const svg=f.querySelector('svg'),A=P.A[a],fut=P.days.filter(d=>d.rel>=0&&d.rel<=14);if(!fut.length)return;
+  const svg=f.querySelector('svg'),A=P.A[a],fut=P.days.filter(d=>d.rel>=0&&d.rel<=14&&cov(d,E));if(!fut.length)return;
   let acc=0;const det=[0];
   fut.forEach(d=>{if(d.today){for(let i=P.iNow;i<d.i1;i++)acc+=A.sn[i]||0}else acc+=est(d,a,E);det.push(acc)});
   let band=null;
