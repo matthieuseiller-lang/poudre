@@ -349,20 +349,21 @@ async function load(force){
 }
 /* scénarios d'ensemble ECMWF (51 membres, 15 jours), pour les fourchettes */
 const saveEns=()=>{const k={};allSt().forEach(s=>{if(ens[s.id])k[s.id]=ens[s.id]});ens=k;store.set('poudre.ens.v1',ens)};
-const eurl=L=>{const j=f=>L.map(f).join(',');return `${ENS}?latitude=${j(s=>s.lat)}&longitude=${j(s=>s.lon)}&elevation=${j(mid)}&daily=precipitation_sum&models=ecmwf_ifs025&forecast_days=15&timezone=auto`};
+const eurl=(L,v)=>{const j=f=>L.map(f).join(',');return `${ENS}?latitude=${j(s=>s.lat)}&longitude=${j(s=>s.lon)}&elevation=${j(mid)}&daily=${v}&models=ecmwf_ifs025&forecast_days=15&timezone=auto`};
 let ensBusy=false;
 async function loadEns(force){
   if(ensBusy)return;
-  const now=Date.now(),need=allSt().filter(s=>force||!ens[s.id]||now-ens[s.id].at>ENS_STALE||ens[s.id].lat!==s.lat||ens[s.id].lon!==s.lon);
+  const now=Date.now(),need=allSt().filter(s=>force||!ens[s.id]||ens[s.id].v!==2||now-ens[s.id].at>ENS_STALE||ens[s.id].lat!==s.lat||ens[s.id].lon!==s.lon);
   if(!need.length)return;
   ensBusy=true;
   try{
     for(let i=0;i<need.length;i+=10){
-      const ch=need.slice(i,i+10),res=await fetch(eurl(ch));if(!res.ok)break;
+      const ch=need.slice(i,i+10),get=v=>fetch(eurl(ch,v));let res=await get('precipitation_sum,temperature_2m_max');if(!res.ok)res=await get('precipitation_sum');if(!res.ok)break;
       const j=await res.json(),arr=Array.isArray(j)?j:[j];
       ch.forEach((s,k)=>{const d=arr[k]&&arr[k].daily;if(!d||!d.time)return;
         const keys=Object.keys(d).filter(x=>/^precipitation_sum(_member\d+)?$/.test(x));
-        if(keys.length)ens[s.id]={at:Date.now(),lat:s.lat,lon:s.lon,time:d.time,m:keys.map(x=>(d[x]||[]).map(v=>v==null?null:Math.round(v*10)/10))}});
+        const tk=Object.keys(d).filter(x=>/^temperature_2m_max(_member\d+)?$/.test(x));
+        if(keys.length)ens[s.id]={v:2,at:Date.now(),ref:arr[k].elevation??mid(s),tx:tk.map(x=>d[x]||[]),lat:s.lat,lon:s.lon,time:d.time,m:keys.map(x=>(d[x]||[]).map(v=>v==null?null:Math.round(v*10)/10))}});
     }
     saveEns();
   }catch(e){}
@@ -398,11 +399,11 @@ function proc(s,r){
     let fa=1e9,fb=-1e9,fs=0,fn=0,g=0;
     for(let i=d.i0;i<d.i1;i++){const fl=H.freezing_level_height[i];if(fl!=null){fa=Math.min(fa,fl);fb=Math.max(fb,fl);fs+=fl;fn++}const w=H.wind_gusts_10m[i];if(w!=null)g=Math.max(g,w)}
     const pr=sum(H.precipitation,d.i0,d.i1),flm=fn?fs/fn:null;
-    for(const k in A){const a=A[k];let lo=1e9,hi=-1e9,ts=0,tn=0,sw=0,tw=0,gs=0;
-      for(let i=d.i0;i<d.i1;i++){const t=a.T[i];if(t!=null){lo=Math.min(lo,t);hi=Math.max(hi,t);ts+=t;tn++}
+    for(const k in A){const a=A[k];let lo=1e9,hi=-1e9,dl=1e9,dh=-1e9,ts=0,tn=0,sw=0,tw=0,gs=0;
+      for(let i=d.i0;i<d.i1;i++){const t=a.T[i];if(t!=null){lo=Math.min(lo,t);hi=Math.max(hi,t);ts+=t;tn++;const h=+H.time[i].slice(11,13);if(h>=9&&h<=17){dl=Math.min(dl,t);dh=Math.max(dh,t)}}
         if(a.sn[i]>.05){sw+=a.sn[i];if(t!=null)tw+=t*a.sn[i];const w=H.wind_gusts_10m[i];if(w!=null)gs=Math.max(gs,w)}}
       const snow=sum(a.sn,d.i0,d.i1),tm=tn?ts/tn:null;
-      o.alt[k]={snow,rain:sum(a.rn,d.i0,d.i1),tmin:lo<1e9?lo:null,tmax:hi>-1e9?hi:null,ts:sw>0?tw/sw:null,gs,
+      o.alt[k]={snow,rain:sum(a.rn,d.i0,d.i1),tmin:lo<1e9?lo:null,tmax:hi>-1e9?hi:null,dlo:dl<1e9?dl:null,dhi:dh>-1e9?dh:null,ts:sw>0?tw/sw:null,gs,
         kd:pr>=.5?snow/pr:snowFrac(a.z,flm,tm)*snowRatio(tm)}}
     o.pr=pr;o.sl=fa<1e9?[Math.max(0,fa-300),Math.max(0,fb-300)]:null;o.gust=g;
     const j=dI[d.date];o.code=j!=null?D.weather_code[j]:null;o.sun=j!=null&&D.sunshine_duration[j]!=null?D.sunshine_duration[j]/3600:null;
@@ -424,7 +425,17 @@ function ensFor(P,a){
   const byDate=new Map(E.time.map((t,i)=>{const c=M.map(r=>r[i]);return[t,{lo:qt(c,.1),mid:qt(c,.5),hi:qt(c,.9)}]}));
   const span=(d0,d1)=>{const ix=E.time.map((t,i)=>t>=d0&&t<=d1?i:-1).filter(i=>i>=0);if(!ix.length)return null;
     const tot=M.map(r=>ix.reduce((v,i)=>v+(r[i]||0),0));return{lo:qt(tot,.1),mid:qt(tot,.5),hi:qt(tot,.9)}};
-  return{byDate,span,M,time:E.time};
+  const tx=new Map(),dz=.0065*(P.A[a].z-(E.ref??mid(P.st)));
+  if(E.tx&&E.tx.length)E.time.forEach((t,i)=>{const c=E.tx.map(r=>r[i]),m=qt(c,.5);if(m!=null)tx.set(t,{lo:qt(c,.1)-dz,mid:m-dz,hi:qt(c,.9)-dz})});
+  return{byDate,span,M,time:E.time,tx};
+}
+/* température en journée (9 h à 17 h). Au-delà de J+7 : valeur centrale des 51 scénarios,
+   recalée du maximum sur 24 h vers la journée avec l'écart du modèle principal. */
+function tday(d,a,E){
+  const x=d.alt[a];if(x.dlo==null)return null;
+  const m=(x.dlo+x.dhi)/2,g=E&&E.tx&&E.tx.get(d.date),o=m-x.tmax,far=d.rel>7,rg=g?{lo:g.lo+o,hi:g.hi+o}:null;
+  if(!far)return{far,lo:x.dlo,hi:x.dhi,rg:rg&&{lo:Math.min(rg.lo,x.dlo),hi:Math.max(rg.hi,x.dhi)}};
+  return g?{far,lo:g.mid+o,hi:g.mid+o,rg}:{far,lo:m,hi:m,rg:null,seul:true};
 }
 const TREND=7;
 const cov=(d,E)=>d.rel<=TREND||!E||((E.byDate.get(d.date)||{}).mid!=null);
@@ -451,7 +462,7 @@ function score(P,d,a,E){
   const sunH=d.sun!=null?d.sun:d.code==null?3:d.code<=1?7:d.code===2?4:1,ps=Math.min(3,sunH/2.5);parts.push(['Soleil',ps]);
   const pw=d.gust>=80?-3:d.gust>=60?-2:d.gust>=45?-1:0;if(pw)parts.push(['Vent',pw]);
   const pr=x.rain>=5?-3:x.rain>=1?-1.5:0;if(pr)parts.push(['Pluie',pr]);
-  const pt=x.tmax!=null&&x.tmax>4?-1:x.tmin!=null&&x.tmin<-18?-1:1;parts.push(['Température',pt]);
+  const T=tday(d,a,E),pt=T&&T.seul?0:T&&T.hi>4?-1:T&&T.lo<-18?-1:1;parts.push(['Température',pt]);
   if(sv>=20)parts.push(['Visibilité',-1]);
   return{v:clamp(Math.round(parts.reduce((s,p)=>s+p[1],0)),0,10),parts};
 }
@@ -559,16 +570,18 @@ ${chips}<div class="cap"><span>${wk?'Neige à venir':`${rel>TREND?'Tendance, à 
 }
 
 /* une ligne par jour, le reste au toucher */
-const temps=x=>x.tmin==null?'':Math.round(x.tmin)===Math.round(x.tmax)?deg(x.tmin).replace('-','−'):`${deg(x.tmin)} à ${deg(x.tmax)}`.replace(/-/g,'−');
+const dg=v=>`${Math.round(v)||0}°`.replace('-','−');
+const temps=(d,a,E)=>{const t=tday(d,a,E);return!t?'':t.seul?'Température à confirmer':t.far?`environ ${dg(t.lo)}`:Math.round(t.lo)===Math.round(t.hi)?dg(t.lo):`${dg(t.lo)} à ${dg(t.hi)}`};
+const tempRg=(d,a,E)=>{const t=tday(d,a,E);return t&&t.rg&&t.rg.hi-t.rg.lo>=4?`Entre ${dg(t.rg.lo)} et ${dg(t.rg.hi)}`:''};
 function dayRow(P,d,a,E,mx,best){
   const v=est(d,a,E);
-  return `<span class="d">${d.today?'Auj.':cap1(dName(d.date))}</span>${icon(d,a,E)}<span class="w">${words(P,d,a,E)}<small>${best?'<em>Meilleur jour</em>':temps(d.alt[a])}</small>${mx&&v>=.5?`<i style="width:${Math.max(4,v/mx*100)}%"></i>`:''}</span>${numH(v)}`;
+  return `<span class="d">${d.today?'Auj.':cap1(dName(d.date))}</span>${icon(d,a,E)}<span class="w">${words(P,d,a,E)}<small>${best?'<em>Meilleur jour</em>':temps(d,a,E)}</small>${mx&&v>=.5?`<i style="width:${Math.max(4,v/mx*100)}%"></i>`:''}</span>${numH(v)}`;
 }
 function dayMore(P,d,a,E,EA){
   const x=d.alt[a],Q=quality(P,d,a),g=E&&E.byDate.get(d.date),r=rgTxt(est(d,a,E),g),li=(t,v)=>v?`<div><dt>${t}</dt><dd>${v}</dd></div>`:'';
   const sl=d.sl?d.sl[1]<=P.A.base.z?'Neige jusqu\'au village':d.sl[0]>=P.A.top.z?'Pluie jusqu\'au sommet':`Au-dessus de ${m50(d.sl[1])}`:'';
   const wet=d.pr>=1;
-  return `<dl class="more">${li('Journée de ski',rate(score(P,d,a,E).v)[0])}${li('Température',temps(x))}${['top','mid','base'].map(k=>li(`Neige ${AT[k]}`,cm(est(d,k,EA[k])))).join('')}${li('Incertitude',cap1(r||'faible'))}${li('État de la neige',Q.t)}${wet?li('Il neige',sl):''}${x.rain>=1?li('Pluie',`${Math.round(x.rain)} mm`):''}${li('Vent',`Rafales à ${Math.round(d.gust)} km/h`)}${d.sun!=null?li('Soleil',`${Math.round(d.sun)} h`):''}</dl>`;
+  return `<dl class="more">${li('Journée de ski',rate(score(P,d,a,E).v)[0])}${li('Température en journée',cap1(temps(d,a,E)||'inconnue'))}${li('Températures possibles',tempRg(d,a,E))}${['top','mid','base'].map(k=>li(`Neige ${AT[k]}`,cm(est(d,k,EA[k])))).join('')}${li('Incertitude',cap1(r||'faible'))}${li('État de la neige',Q.t)}${wet?li('Il neige',sl):''}${x.rain>=1?li('Pluie',`${Math.round(x.rain)} mm`):''}${li('Vent',`Rafales à ${Math.round(d.gust)} km/h`)}${d.sun!=null?li('Soleil',`${Math.round(d.sun)} h`):''}</dl>`;
 }
 function detail(s){
   const c=cache[s.id],a=prefs.alt;
@@ -584,7 +597,7 @@ function detail(s){
 <div class="facts"><div class="panel"><b>${Math.round(t7)} <small>cm</small></b><span>à venir en 7 jours</span></div><div class="panel"><b>${Math.round(past)} <small>cm</small></b><span>tombés en 7 jours</span></div><div class="panel"><b>${P.depth!=null?`${Math.round(P.depth)} <small>cm</small>`:'Inconnu'}</b><span>au sol, estimation</span></div></div>
 ${rg?`<p class="soft" style="margin:10px 4px 0">Neige à venir : ${rg}.</p>`:''}
 ${chipsFor(s)}
-<section id="jours"><div class="sh"><h2>Jour par jour</h2>${altSel()}</div><div class="panel list dl">${rows(near)}</div>
+<section id="jours"><div class="sh"><h2>Jour par jour</h2>${altSel()}</div><p class="soft" style="margin:-4px 0 10px">Températures en journée, de 9 h à 17 h.</p><div class="panel list dl">${rows(near)}</div>
 ${far.length?`<details class="panel fold" ${op('far')}><summary>La semaine suivante (tendance)</summary><p class="x">À cette distance, retiens l'allure générale, pas le chiffre exact.</p><div class="dl">${rows(far)}</div></details>`:''}</section>
 <details class="panel fold" ${op('graph')}><summary>Graphiques</summary>
 <h3>Neige par jour</h3><p class="sub">Les 7 derniers jours et les 2 semaines à venir, ${AT[a]}. Plus le trait vertical est long, moins c'est sûr.</p>
@@ -604,7 +617,8 @@ function cfg(s){
 <form class="form" id="ed" data-id="${esc(s.id)}"><label class="f">Altitude village (m)<input name="base" type="number" inputmode="numeric" min="0" max="4800" step="1" value="${s.base}" required></label><label class="f">Altitude sommet (m)<input name="top" type="number" inputmode="numeric" min="0" max="4800" step="1" value="${s.top}" required></label><button class="btn" type="submit">Enregistrer</button>${stations.some(x=>x.id===s.id)?`<button class="btn danger" type="button" data-rm="${esc(s.id)}">Retirer la station</button>`:`<button class="btn ghost" type="button" data-follow="${esc(s.id)}">Suivre cette station</button>`}<p class="msg" id="edm"></p></form></details>
 <details class="panel fold" ${op('how')}><summary>Comment c'est calculé</summary>
 <p class="x">Les prévisions viennent d'Open-Meteo, qui prend pour chaque lieu le meilleur modèle disponible (Météo-France AROME et ARPEGE, DWD ICON, ECMWF, NOAA GFS). L'app place la limite pluie-neige 300 m sous l'isotherme 0 °C : au-dessus les précipitations tombent en neige, en dessous en pluie, avec une transition sur 300 m. 1 mm d'eau donne de 0,7 à 1,6 cm de neige selon le froid. Les températures sont ramenées à chaque altitude (−0,65 °C par 100 m). La neige au sol et les rafales sont celles du modèle sur sa maille : en montagne, les relevés officiels des stations sont souvent plus élevés.</p>
-<p class="x">Incertitude : le modèle européen ECMWF calcule 51 scénarios. L'app donne l'intervalle où tombent 8 scénarios sur 10, élargi si besoin pour contenir le chiffre affiché. Au-delà de 7 jours, le chiffre est la valeur centrale de ces scénarios.</p>
+<p class="x">Incertitude : le modèle européen ECMWF calcule 51 scénarios. L'app donne l'intervalle où tombent 8 scénarios sur 10, élargi si besoin pour contenir le chiffre affiché. Au-delà de 7 jours, la neige et la température sont la valeur centrale de ces scénarios.</p>
+<p class="x">Températures : celles de la journée, entre 9 h et 17 h, estimées à l'altitude choisie. Le vent peut les faire paraître bien plus basses.</p>
 <p class="x">Neige au sol : poudreuse si elle tombe sous −6 °C sans vent, lourde au-dessus de −2 °C, ventée avec des rafales de 50 km/h ou plus, regel quand il dégèle le jour et regèle la nuit, mouillée s'il pleut, tassée sans chute récente.</p>
 <p class="x">Excellent, Bon, Moyen ou Décevant : une note sur 10 calculée ${AT[prefs.alt]}. Elle compte 2 points de base, jusqu'à 4 pour la neige fraîche (veille et moitié du jour), jusqu'à 3 pour le soleil et 1 pour une température agréable. Elle baisse avec le vent, la pluie, la chaleur, le grand froid et une chute qui bouche la vue. Excellent à partir de 7, Bon à partir de 5, Moyen à partir de 3. La note ne tient pas compte du risque d'avalanche ni de l'ouverture des pistes.</p></details>`;
 }
@@ -720,7 +734,7 @@ function drawDays(f,days,a,tset,E){
     if(hasRain)g.push(`<text x="${ml-6}" y="${y0+16}" text-anchor="end">mm</text>`);
     xDays(g,days,ml,step,H,mb,nar,ti);
     svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g.join('');
-    hover(f,svg,ml,step,n,i=>{const d=days[i],x=d.alt[a],R=rg(d);return `<b>${dLong(d.date)}</b><br>Neige : ${cm(est(d,a,E))}${d.rel>TREND&&E?' (tendance)':''}${R&&R.hi>=1?`<br>Probable : ${fr(R)}`:''}${x.rain>=.5?`<br>Pluie : ${Math.round(x.rain)} mm`:''}${d.sl?`<br>Limite pluie-neige : ${m50(d.sl[0])} à ${m50(d.sl[1])}`:''}${x.tmin!=null?`<br>T° : ${deg(x.tmin)} / ${deg(x.tmax)}`:''}`});
+    hover(f,svg,ml,step,n,i=>{const d=days[i],x=d.alt[a],R=rg(d);return `<b>${dLong(d.date)}</b><br>Neige : ${cm(est(d,a,E))}${d.rel>TREND&&E?' (tendance)':''}${R&&R.hi>=1?`<br>Probable : ${fr(R)}`:''}${x.rain>=.5?`<br>Pluie : ${Math.round(x.rain)} mm`:''}${d.sl?`<br>Limite pluie-neige : ${m50(d.sl[0])} à ${m50(d.sl[1])}`:''}${x.dlo!=null?`<br>En journée : ${temps(d,a,E)}`:''}`});
   };
   const o=new ResizeObserver(draw);o.observe(f);ros.push(o);
 }

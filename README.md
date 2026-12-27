@@ -36,6 +36,7 @@ Dans le dossier : `npx vercel --prod`.
 - Prévisions : [Open-Meteo](https://open-meteo.com/), qui choisit pour chaque lieu le meilleur modèle disponible (Météo-France AROME et ARPEGE, DWD ICON, ECMWF, NOAA GFS). Gratuit et sans clé pour un usage non commercial. L'app fait un seul appel groupé pour toutes les stations, au plus toutes les 30 minutes.
 - Neige par altitude : la limite pluie-neige est placée 300 m sous l'isotherme 0 °C ; au-dessus, les précipitations tombent en neige, en dessous en pluie, avec une transition sur 300 m. 1 mm d'eau donne de 0,7 à 1,6 cm de neige selon la température.
 - Fourchettes : 51 scénarios du modèle d'ensemble ECMWF (API Ensemble d'Open-Meteo), convertis en neige avec la limite pluie-neige du jour ; l'app affiche l'intervalle où tombent 8 scénarios sur 10.
+- Températures : de 9 h à 17 h. Au-delà de 7 jours, valeur centrale des 51 scénarios ECMWF, avec la fourchette dans le détail du jour.
 - Neige au sol : valeur du modèle sur sa maille. En montagne, elle est souvent inférieure aux hauteurs annoncées par les stations, qui ne sont disponibles dans aucune API gratuite.
 - Un usage commercial (app publique monétisée, client) demande un abonnement Open-Meteo.
 
