@@ -24,12 +24,12 @@ Dans le dossier : `npx vercel --prod`.
 
 ## Ce que fait l'app
 
-- **Mes stations** : neige prévue sur 7 jours, neige tombée sur 7 jours, neige au sol, limite pluie-neige, et une alerte quand ça vaut le coup (poudreuse à venir, grand beau après une chute). Tri par neige prévue, tombée ou au sol.
-- **Mes sorties** : planifie tes dates et ta station. Chaque sortie affiche la neige fraîche attendue d'ici ton arrivée, la météo jour par jour du séjour (neige, températures, rafales, limite pluie-neige), un verdict (poudreuse, grand beau, pluie, vent) et la fiabilité selon l'échéance. Au-delà de 15 jours, l'app indique la date à partir de laquelle les prévisions seront disponibles. Les jours de sortie sont aussi signalés dans la fiche de la station.
-- **Matrice stations × jours** : sur l'accueil, la neige fraîche (ou l'indice de journée de ski) de chaque station pour les 10 prochains jours, avec le grand beau, la pluie, les week-ends et tes sorties. Touche une case pour le détail.
-- **Fiche station** : neige jour par jour avec la fourchette des scénarios, cumul de neige fraîche jusqu'à ta sortie, pluie ou neige sur 7 jours face aux altitudes de la station, et un tableau détaillé (neige aux trois altitudes, qualité de la neige, températures, rafales, soleil, indice sur 10, meilleur jour).
-- **Ajout de stations** : 32 stations prêtes à l'emploi (Alpes, Pyrénées, Suisse, Italie, Scandinavie) ou n'importe quel lieu via la recherche. Altitudes modifiables dans la fiche de chaque station.
-- Les choix (stations, sorties, altitude, tri) et les dernières prévisions restent enregistrés sur l'appareil.
+- **Le meilleur plan** : en haut de l'accueil, la station et le jour à viser dans les 7 jours, avec la raison et la fiabilité.
+- **Mes sorties** : la neige attendue d'ici l'arrivée, puis une ligne par jour de séjour.
+- **Comparer mes stations** : le total sur 7 jours, ou un jour précis avec une note (Excellent, Bon, Moyen, Décevant).
+- **Fiche station** : le meilleur jour, trois chiffres clés, puis une ligne par jour. Un toucher ouvre le détail (altitudes, vent, soleil, incertitude). La semaine suivante, les graphiques et les réglages sont repliés.
+- **Ajout de stations** : 32 stations prêtes à l'emploi ou n'importe quel lieu via la recherche. Altitudes modifiables dans chaque fiche.
+- Les choix et les dernières prévisions restent enregistrés sur l'appareil.
 
 ## Données et calcul
 
